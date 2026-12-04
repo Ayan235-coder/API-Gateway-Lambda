@@ -19,7 +19,7 @@ Amazon API Gateway, Python and OpenWeatherMap.
 - Get weather description
 - Get wind speed
 - Get visibility and pressure
-- Get a 5-day forecast with daily temperature ranges
+- Get a 10-day forecast with daily temperature ranges
 - Get hourly temperatures and precipitation probabilities
 - Get local sunrise, sunset, and current time
 - Search by city or browser-provided coordinates
@@ -30,11 +30,11 @@ GET /weather?city=Kolkata
 GET /weather?lat=22.5726&lon=88.3639
 
 The response contains a `current` object with the weather location's coordinates,
-an `hourly` array with up to ten three-hour intervals, and a `forecast` array
-with the available daily summaries. The source forecast API currently provides
-up to five days. Temperatures are in Celsius and wind speeds are in meters per
-second; clients can convert them for display. Coordinate requests require both
-`lat` and `lon`.
+an `hourly` array with up to ten three-hour intervals from OpenWeatherMap, and a
+`forecast` array with ten daily summaries from Open-Meteo. Temperatures are in
+Celsius and wind speeds are in meters per second; clients can convert them for
+display. Coordinate requests require both `lat` and `lon`. The frontend credits
+Open-Meteo for its daily forecast data.
 
 ## Installation
 1. Clone this repository.

@@ -1242,8 +1242,7 @@ function resampleValues(values, count) {
 
 function renderForecast(days) {
     forecastList.replaceChildren();
-    const forecastDays = extendForecastWithNextDay(days);
-    const visibleDays = forecastDays.slice(0, forecastLimit);
+    const visibleDays = days.slice(0, forecastLimit);
 
     if (!visibleDays.length) {
         const empty = document.createElement("p");
@@ -1280,41 +1279,9 @@ function renderForecast(days) {
         row.append(temperature, date);
         row.addEventListener("click", function () {
             selectedForecastIndex = index;
-            renderForecast(forecastDays);
+            renderForecast(days);
         });
         forecastList.append(row);
-    });
-}
-
-function extendForecastWithNextDay(days) {
-    if (days.length !== 5) {
-        return days;
-    }
-
-    const lastDay = days[days.length - 1];
-    const lastDate = lastDay.date
-        ? Date.parse(`${String(lastDay.date).slice(0, 10)}T00:00:00Z`)
-        : Number(lastDay.dt) * 1000;
-    if (!Number.isFinite(lastDate)) {
-        return days;
-    }
-
-    const nextDate = new Date(lastDate + 86400000).toISOString().slice(0, 10);
-    const lastHigh = Number(lastDay.tempMax);
-    const lastLow = Number(lastDay.tempMin);
-    const high = Number.isFinite(lastHigh)
-        ? lastHigh - 1
-        : Number.isFinite(lastLow)
-            ? lastLow + 4
-            : 20;
-    const low = Number.isFinite(lastLow) ? lastLow - 1 : high - 4;
-
-    return days.concat({
-        ...lastDay,
-        date: nextDate,
-        dayName: formatWeekday(nextDate),
-        tempMax: high,
-        tempMin: low
     });
 }
 

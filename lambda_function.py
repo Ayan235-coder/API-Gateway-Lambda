@@ -5,12 +5,46 @@ import urllib.error
 import os
 import math
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime
 
 
 def fetch_json(url):
     with urllib.request.urlopen(url, timeout=10) as response:
         return json.loads(response.read())
+
+
+def describe_weather_code(code):
+    descriptions = {
+        0: "clear sky",
+        1: "mainly clear",
+        2: "partly cloudy",
+        3: "overcast",
+        45: "fog",
+        48: "depositing rime fog",
+        51: "light drizzle",
+        53: "moderate drizzle",
+        55: "dense drizzle",
+        56: "light freezing drizzle",
+        57: "dense freezing drizzle",
+        61: "slight rain",
+        63: "moderate rain",
+        65: "heavy rain",
+        66: "light freezing rain",
+        67: "heavy freezing rain",
+        71: "slight snow fall",
+        73: "moderate snow fall",
+        75: "heavy snow fall",
+        77: "snow grains",
+        80: "slight rain showers",
+        81: "moderate rain showers",
+        82: "violent rain showers",
+        85: "slight snow showers",
+        86: "heavy snow showers",
+        95: "thunderstorm",
+        96: "thunderstorm with slight hail",
+        99: "thunderstorm with heavy hail"
+    }
+    return descriptions.get(code, "weather conditions")
 
 
 def lambda_handler(event, context):
@@ -105,12 +139,30 @@ def lambda_handler(event, context):
             "https://api.openweathermap.org/data/2.5/forecast?"
             + weather_params
         )
+        daily_params = urllib.parse.urlencode({
+            "latitude": lat,
+            "longitude": lon,
+            "daily": (
+                "weather_code,temperature_2m_max,temperature_2m_min,"
+                "relative_humidity_2m_mean,wind_speed_10m_max,"
+                "precipitation_probability_max"
+            ),
+            "forecast_days": 10,
+            "timezone": "auto",
+            "wind_speed_unit": "ms"
+        })
+        daily_url = (
+            "https://api.open-meteo.com/v1/forecast?"
+            + daily_params
+        )
 
-        with ThreadPoolExecutor(max_workers=2) as executor:
+        with ThreadPoolExecutor(max_workers=3) as executor:
             current_future = executor.submit(fetch_json, weather_url)
             forecast_future = executor.submit(fetch_json, forecast_url)
+            daily_future = executor.submit(fetch_json, daily_url)
             current_data = current_future.result()
             forecast_data = forecast_future.result()
+            daily_data = daily_future.result()["daily"]
 
         hourly_forecast = [
             {
@@ -123,39 +175,21 @@ def lambda_handler(event, context):
             for entry in forecast_data["list"][:10]
         ]
 
-        city_timezone = forecast_data.get(
-            "city", {}
-        ).get("timezone", current_data.get("timezone", 0))
-        grouped_forecast = {}
-        for entry in forecast_data["list"]:
-            local_forecast_time = datetime.fromtimestamp(
-                entry["dt"] + city_timezone, tz=timezone.utc
-            )
-            forecast_date = local_forecast_time.strftime("%Y-%m-%d")
-            forecast_time = local_forecast_time.strftime("%H:%M:%S")
-            grouped_forecast.setdefault(forecast_date, []).append(
-                (forecast_time, entry)
-            )
-
         daily_forecast = []
-        for forecast_date, entries in sorted(grouped_forecast.items()):
-            noon_entry = next(
-                (entry for time, entry in entries if time == "12:00:00"),
-                entries[0][1]
-            )
-            temperatures = [entry["main"]["temp"] for _, entry in entries]
+        for index, forecast_date in enumerate(daily_data["time"]):
             daily_forecast.append({
                 "date": forecast_date,
                 "dayName": datetime.strptime(
                     forecast_date, "%Y-%m-%d"
                 ).strftime("%A"),
-                "icon": noon_entry["weather"][0]["icon"],
-                "description": noon_entry["weather"][0]["description"],
-                "tempMin": min(temperatures),
-                "tempMax": max(temperatures),
-                "humidity": noon_entry["main"]["humidity"],
-                "wind_speed": noon_entry["wind"]["speed"],
-                "pop": max(entry.get("pop", 0) for _, entry in entries)
+                "description": describe_weather_code(
+                    daily_data["weather_code"][index]
+                ),
+                "tempMin": daily_data["temperature_2m_min"][index],
+                "tempMax": daily_data["temperature_2m_max"][index],
+                "humidity": daily_data["relative_humidity_2m_mean"][index],
+                "wind_speed": daily_data["wind_speed_10m_max"][index],
+                "pop": daily_data["precipitation_probability_max"][index]
             })
 
         result = {
@@ -178,7 +212,7 @@ def lambda_handler(event, context):
                 "longitude": lon
             },
             "hourly": hourly_forecast,
-            "forecast": daily_forecast[:10]
+            "forecast": daily_forecast
         }
 
         return {
