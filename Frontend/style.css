@@ -666,13 +666,15 @@ p {
 .bento-bottom {
     display: grid;
     grid-template-columns: 1.1fr 2.65fr;
-    align-items: start;
+    align-items: stretch;
     gap: 16px;
     min-height: 300px;
 }
 
 .forecast-card,
 .summary-card {
+    display: flex;
+    flex-direction: column;
     padding: 20px;
 }
 
@@ -722,8 +724,32 @@ p {
 
 .forecast-list {
     display: flex;
+    height: 302px;
+    min-height: 0;
     flex-direction: column;
     gap: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: rgba(147, 197, 253, 0.75) rgba(13, 31, 56, 0.25);
+    scrollbar-width: thin;
+}
+
+.forecast-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.forecast-list::-webkit-scrollbar-track {
+    background: rgba(13, 31, 56, 0.25);
+    border-radius: 999px;
+}
+
+.forecast-list::-webkit-scrollbar-thumb {
+    background: rgba(147, 197, 253, 0.75);
+    border-radius: 999px;
+}
+
+.forecast-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(191, 219, 254, 0.9);
 }
 
 .forecast-attribution {
