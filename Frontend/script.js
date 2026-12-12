@@ -11,34 +11,6 @@ const forecastRangeButtons = document.querySelectorAll("[data-days]");
 const summaryTabButtons = document.querySelectorAll("[data-summary]");
 const popularCityButtons = document.querySelectorAll(".popular-city");
 const locationBtn = document.getElementById("centerMapBtn");
-const CITY_COORDINATES = {
-    "kolkata": [22.5726, 88.3639],
-    "delhi": [28.6139, 77.2090],
-    "mumbai": [19.0760, 72.8777],
-    "hyderabad": [17.3850, 78.4867],
-    "bangalore": [12.9716, 77.5946],
-    "bengaluru": [12.9716, 77.5946],
-    "london": [51.5072, -0.1276],
-    "new york": [40.7128, -74.0060],
-    "tokyo": [35.6762, 139.6503],
-    "toronto": [43.6532, -79.3832],
-    "los angeles": [34.0522, -118.2437],
-    "san francisco": [37.7749, -122.4194],
-    "paris": [48.8566, 2.3522],
-    "singapore": [1.3521, 103.8198],
-    "sydney": [-33.8688, 151.2093],
-    "dubai": [25.2048, 55.2708],
-    "beijing": [39.9042, 116.4074],
-    "dhaka": [23.8103, 90.4125],
-    "chennai": [13.0827, 80.2707],
-    "pune": [18.5204, 73.8567],
-    "rome": [41.9028, 12.4964],
-    "berlin": [52.5200, 13.4050],
-    "madrid": [40.4168, -3.7038],
-    "amsterdam": [52.3676, 4.9041],
-    "seoul": [37.5665, 126.9780],
-    "bangkok": [13.7563, 100.5018]
-};
 
 let latestWeatherData = null;
 let forecastLimit = 7;
@@ -531,6 +503,13 @@ function initializeMap() {
 }
 
 function updateMap(current, locationName, requestId, searchedCity, query) {
+    const hasSpecificSearch = searchedCity
+        && !/^(current location|selected map location)$/i.test(searchedCity);
+    if (hasSpecificSearch) {
+        focusCityOnMap(searchedCity, requestId);
+        return;
+    }
+
     const rawLatitude = current.latitude ?? current.lat;
     const rawLongitude = current.longitude ?? current.lon;
     const latitude = rawLatitude == null || rawLatitude === ""
@@ -558,10 +537,8 @@ function updateMap(current, locationName, requestId, searchedCity, query) {
         return;
     }
 
-    const hasSpecificSearch = searchedCity
-        && !/^(current location|selected map location)$/i.test(searchedCity);
     focusCityOnMap(
-        hasSpecificSearch ? searchedCity : current.city || searchedCity || locationName,
+        current.city || searchedCity || locationName,
         requestId
     );
 }
@@ -632,11 +609,6 @@ function flyToActiveMapLocation() {
 
 function focusCityOnMap(city, requestId) {
     const place = String(city || "").trim();
-    const builtIn = getBuiltInCityCoordinates(place);
-    if (builtIn) {
-        moveMapTo(builtIn.latitude, builtIn.longitude, place, 11, requestId, true);
-        return;
-    }
     if (!place) {
         return;
     }
@@ -665,48 +637,40 @@ function focusCityOnMap(city, requestId) {
     });
 }
 
-function getBuiltInCityCoordinates(place) {
-    const city = String(place || "").split(",")[0].trim().toLowerCase();
-    const coordinates = CITY_COORDINATES[city];
-    if (!coordinates) {
-        return null;
-    }
-    return {
-        latitude: coordinates[0],
-        longitude: coordinates[1]
-    };
-}
-
 function resolveCityCoordinates(place) {
-    const builtIn = getBuiltInCityCoordinates(place);
-    if (builtIn) {
-        return Promise.resolve(builtIn);
-    }
-
     const key = String(place).trim().toLowerCase();
     if (geocodeCache.has(key)) {
         return geocodeCache.get(key);
     }
 
-    const params = new URLSearchParams({
-        format: "json",
-        q: place,
-        limit: "1"
-    });
-    const request = fetchNominatim(
-        `https://nominatim.openstreetmap.org/search?${params.toString()}`
-    ).then(function (results) {
-        const result = Array.isArray(results) ? results[0] : null;
-        const latitude = Number(result?.lat);
-        const longitude = Number(result?.lon);
+    const url = "https://geocoding-api.open-meteo.com/v1/search"
+        + `?name=${encodeURIComponent(place)}&count=1&language=en&format=json`;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(function () {
+        controller.abort();
+    }, 8000);
+    const request = fetch(url, {
+        headers: { Accept: "application/json" },
+        signal: controller.signal
+    }).then(function (response) {
+        if (!response.ok) {
+            throw new Error(`Geocoding service returned HTTP ${response.status}.`);
+        }
+        return response.json();
+    }).then(function (results) {
+        const result = Array.isArray(results?.results) ? results.results[0] : null;
+        const latitude = Number(result?.latitude);
+        const longitude = Number(result?.longitude);
         if (!result || !isValidCoordinates(latitude, longitude)) {
-            throw new Error(`No coordinates found for "${place}".`);
+            throw new Error(`No locations found for "${place}".`);
         }
         return {
             latitude: latitude,
             longitude: longitude,
             name: result.name || place
         };
+    }).finally(function () {
+        window.clearTimeout(timeoutId);
     });
     const cachedRequest = request.then(
         function (coordinates) {
